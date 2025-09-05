@@ -1,0 +1,702 @@
+{% extends "admin_dashboard/base.html" %}
+
+{% block title %}Quiz Management - QuizMaster Admin{% endblock %}
+
+{% block page_title %}Quiz Game Management{% endblock %}
+{% block page_subtitle %}Create quizzes, manage questions, and monitor live sessions{% endblock %}
+
+{% block content %}
+<div class="quiz-management-content">
+    <!-- Action Cards -->
+    <div class="row g-4 mb-5">
+        <div class="col-lg-4">
+            <div class="action-card">
+                <div class="action-card-body">
+                    <div class="action-icon bg-primary">
+                        <i data-lucide="plus-circle"></i>
+                    </div>
+                    <h3>Create a Quiz</h3>
+                    <p>Start a new live quiz session that participants can join with a unique room code.</p>
+                    <button class="btn btn-primary" id="createQuizBtn">
+                        <i data-lucide="zap"></i>
+                        Create New Quiz
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="action-card">
+                <div class="action-card-body">
+                    <div class="action-icon bg-secondary">
+                        <i data-lucide="help-circle"></i>
+                    </div>
+                    <h3>Add Question</h3>
+                    <p>Create new questions for the Quiz game. Build your question bank for future sessions.</p>
+                    <button class="btn btn-secondary" data-bs-toggle="modal" data-bs-target="#addQuestionModal">
+                        <i data-lucide="edit"></i>
+                        Add New Question
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="action-card">
+                <div class="action-card-body">
+                    <div class="action-icon bg-success">
+                        <i data-lucide="database"></i>
+                    </div>
+                    <h3>Question Bank</h3>
+                    <p>View and manage all available questions. Currently {{ total_questions }} questions available.</p>
+                    <button class="btn btn-success" id="viewQuestionsBtn">
+                        <i data-lucide="list"></i>
+                        View Questions ({{ total_questions }})
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quiz Records Section -->
+    <div class="card">
+        <div class="card-header">
+            <h5 class="card-title mb-0">
+                <i data-lucide="history"></i>
+                Quiz Records
+            </h5>
+        </div>
+        <div class="card-body">
+            {% if quizzes %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Room Code</th>
+                                <th>Title</th>
+                                <th>Status</th>
+                                <th>Participants</th>
+                                <th>Created</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for quiz in quizzes %}
+                            <tr>
+                                <td>
+                                    <span class="room-code">{{ quiz.room_code }}</span>
+                                </td>
+                                <td>{{ quiz.title }}</td>
+                                <td>
+                                    <span class="badge badge-{{ quiz.status }}">
+                                        {{ quiz.get_status_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="participant-info">
+                                        <i data-lucide="users"></i>
+                                        {{ quiz.get_participant_count }}
+                                    </div>
+                                </td>
+                                <td>{{ quiz.created_at|date:"M d, Y H:i" }}</td>
+                                <td>
+                                    <div class="action-buttons">
+                                        {% if quiz.status == 'waiting' or quiz.status == 'active' %}
+                                            <a href="{% url 'admin_dashboard:quiz_monitor' quiz.room_code %}" 
+                                               class="btn btn-sm btn-primary">
+                                                <i data-lucide="monitor"></i>
+                                                Monitor
+                                            </a>
+                                        {% endif %}
+                                        {% if quiz.status == 'active' %}
+                                            <button class="btn btn-sm btn-warning end-quiz-btn" 
+                                                    data-quiz-id="{{ quiz.id }}">
+                                                <i data-lucide="square"></i>
+                                                End
+                                            </button>
+                                        {% endif %}
+                                        <button class="btn btn-sm btn-outline view-details-btn" 
+                                                data-quiz-id="{{ quiz.id }}">
+                                            <i data-lucide="eye"></i>
+                                            Details
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="empty-state">
+                    <i data-lucide="inbox"></i>
+                    <h4>No Quizzes Yet</h4>
+                    <p>Create your first quiz to get started!</p>
+                    <button class="btn btn-primary" id="createFirstQuizBtn">
+                        <i data-lucide="plus"></i>
+                        Create Your First Quiz
+                    </button>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Add Question Modal -->
+<div class="modal fade" id="addQuestionModal" tabindex="-1" aria-labelledby="addQuestionModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="addQuestionModalLabel">
+                    <i data-lucide="help-circle"></i>
+                    Add New Question
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="addQuestionForm">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="questionText" class="form-label">Question Text *</label>
+                        <textarea class="form-control" id="questionText" name="question_text" rows="3" 
+                                  placeholder="Enter your question here..." required></textarea>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="questionType" class="form-label">Question Type</label>
+                                <select class="form-control" id="questionType" name="question_type" required>
+                                    <option value="multiple_choice">Multiple Choice</option>
+                                    <option value="true_false">True/False</option>
+                                    <option value="short_answer">Short Answer</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="mb-3">
+                                <label for="points" class="form-label">Points</label>
+                                <input type="number" class="form-control" id="points" name="points" 
+                                       value="10" min="1" max="100" required>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="mb-3">
+                                <label for="timeLimit" class="form-label">Time (sec)</label>
+                                <input type="number" class="form-control" id="timeLimit" name="time_limit" 
+                                       value="30" min="10" max="300" required>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Multiple Choice Options -->
+                    <div id="multipleChoiceOptions">
+                        <h6 class="mb-3">Answer Options</h6>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="optionA" class="form-label">Option A</label>
+                                    <input type="text" class="form-control" id="optionA" name="option_a" 
+                                           placeholder="Enter option A">
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="optionB" class="form-label">Option B</label>
+                                    <input type="text" class="form-control" id="optionB" name="option_b" 
+                                           placeholder="Enter option B">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="optionC" class="form-label">Option C (Optional)</label>
+                                    <input type="text" class="form-control" id="optionC" name="option_c" 
+                                           placeholder="Enter option C">
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="optionD" class="form-label">Option D (Optional)</label>
+                                    <input type="text" class="form-control" id="optionD" name="option_d" 
+                                           placeholder="Enter option D">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="correctAnswer" class="form-label">Correct Answer *</label>
+                        <input type="text" class="form-control" id="correctAnswer" name="correct_answer" 
+                               placeholder="For multiple choice: A, B, C, or D" required>
+                        <small class="form-text text-muted" id="answerHelp">
+                            For multiple choice: Enter A, B, C, or D. For True/False: Enter True or False.
+                        </small>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="explanation" class="form-label">Explanation (Optional)</label>
+                        <textarea class="form-control" id="explanation" name="explanation" rows="2" 
+                                  placeholder="Optional explanation for the correct answer"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="submitQuestionBtn">
+                        <i data-lucide="plus"></i>
+                        Add Question
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<style>
+.quiz-management-content {
+    max-width: 1400px;
+}
+
+/* Action Cards */
+.action-card {
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius-xl);
+    box-shadow: var(--shadow-sm);
+    transition: all var(--transition-fast);
+    height: 100%;
+}
+
+.action-card:hover {
+    box-shadow: var(--shadow-lg);
+    transform: translateY(-4px);
+}
+
+.action-card-body {
+    padding: 2rem;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.action-icon {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 1.5rem;
+    color: var(--text-white);
+}
+
+.action-icon.bg-primary {
+    background: linear-gradient(135deg, var(--primary-400) 0%, var(--primary-600) 100%);
+}
+
+.action-icon.bg-secondary {
+    background: linear-gradient(135deg, var(--secondary-400) 0%, var(--secondary-600) 100%);
+}
+
+.action-icon.bg-success {
+    background: linear-gradient(135deg, var(--success-400) 0%, var(--success-600) 100%);
+}
+
+.action-card h3 {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 1rem;
+}
+
+.action-card p {
+    color: var(--text-secondary);
+    margin-bottom: 1.5rem;
+    flex: 1;
+}
+
+/* Room Code */
+.room-code {
+    font-family: var(--font-family-mono);
+    background-color: var(--primary-100);
+    color: var(--primary-700);
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--border-radius-sm);
+    font-weight: 600;
+    font-size: 0.875rem;
+}
+
+/* Status Badges */
+.badge {
+    padding: 0.375rem 0.75rem;
+    border-radius: var(--border-radius);
+    font-weight: 500;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.badge-waiting {
+    background-color: var(--warning-100);
+    color: var(--warning-700);
+}
+
+.badge-active {
+    background-color: var(--success-100);
+    color: var(--success-700);
+}
+
+.badge-completed {
+    background-color: var(--primary-100);
+    color: var(--primary-700);
+}
+
+.badge-cancelled {
+    background-color: var(--error-100);
+    color: var(--error-700);
+}
+
+/* Participant Info */
+.participant-info {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--text-secondary);
+    font-weight: 500;
+}
+
+.participant-info i {
+    width: 16px;
+    height: 16px;
+}
+
+/* Action Buttons */
+.action-buttons {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.btn-sm {
+    padding: 0.375rem 0.75rem;
+    font-size: 0.8125rem;
+}
+
+/* Empty State */
+.empty-state {
+    text-align: center;
+    padding: 3rem 2rem;
+    color: var(--text-muted);
+}
+
+.empty-state i {
+    width: 64px;
+    height: 64px;
+    color: var(--text-muted);
+    margin-bottom: 1rem;
+}
+
+.empty-state h4 {
+    color: var(--text-primary);
+    margin-bottom: 0.5rem;
+}
+
+/* Modal Styles */
+.modal-content {
+    border: none;
+    box-shadow: var(--shadow-xl);
+    border-radius: var(--border-radius-lg);
+}
+
+.modal-header {
+    background-color: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-color);
+    border-radius: var(--border-radius-lg) var(--border-radius-lg) 0 0;
+}
+
+.modal-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 600;
+}
+
+.modal-title i {
+    width: 20px;
+    height: 20px;
+    color: var(--color-primary);
+}
+
+.form-label {
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+/* Loading states */
+.btn.loading {
+    position: relative;
+    color: transparent !important;
+}
+
+.btn.loading::after {
+    content: '';
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    top: 50%;
+    left: 50%;
+    margin-left: -8px;
+    margin-top: -8px;
+    border: 2px solid transparent;
+    border-top-color: currentColor;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+/* Table Enhancements */
+.table th {
+    border-bottom: 2px solid var(--border-color);
+    color: var(--text-primary);
+    font-weight: 600;
+    font-size: 0.875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.table td {
+    vertical-align: middle;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.table-hover tbody tr:hover {
+    background-color: var(--bg-secondary);
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+    .action-card-body {
+        padding: 1.5rem;
+    }
+    
+    .action-icon {
+        width: 50px;
+        height: 50px;
+        margin-bottom: 1rem;
+    }
+    
+    .action-buttons {
+        justify-content: center;
+    }
+    
+    .table-responsive {
+        font-size: 0.875rem;
+    }
+    
+    .room-code {
+        font-size: 0.8125rem;
+    }
+}
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Initialize Lucide icons
+    lucide.createIcons();
+    
+    // Question type change handler
+    const questionType = document.getElementById('questionType');
+    const multipleChoiceOptions = document.getElementById('multipleChoiceOptions');
+    const correctAnswer = document.getElementById('correctAnswer');
+    const answerHelp = document.getElementById('answerHelp');
+    
+    questionType.addEventListener('change', function() {
+        const type = this.value;
+        
+        if (type === 'multiple_choice') {
+            multipleChoiceOptions.style.display = 'block';
+            correctAnswer.placeholder = 'A, B, C, or D';
+            answerHelp.textContent = 'For multiple choice: Enter A, B, C, or D. For True/False: Enter True or False.';
+        } else if (type === 'true_false') {
+            multipleChoiceOptions.style.display = 'none';
+            correctAnswer.placeholder = 'True or False';
+            answerHelp.textContent = 'For True/False questions: Enter exactly "True" or "False".';
+        } else {
+            multipleChoiceOptions.style.display = 'none';
+            correctAnswer.placeholder = 'Enter the correct answer';
+            answerHelp.textContent = 'For short answer: Enter the exact answer text (case-insensitive).';
+        }
+    });
+    
+    // Create Quiz button handlers
+    document.getElementById('createQuizBtn')?.addEventListener('click', createNewQuiz);
+    document.getElementById('createFirstQuizBtn')?.addEventListener('click', createNewQuiz);
+    
+    function createNewQuiz() {
+        const btn = event.target.closest('button');
+        btn.classList.add('loading');
+        
+        fetch('{% url "admin_dashboard:create_quiz" %}', {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]')?.value || getCookie('csrftoken'),
+                'Content-Type': 'application/json',
+            },
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                // Redirect to quiz monitor page
+                window.location.href = `{% url 'admin_dashboard:quiz_monitor' 'ROOM_CODE' %}`.replace('ROOM_CODE', data.room_code);
+            } else {
+                alert('Error creating quiz: ' + (data.error || 'Unknown error'));
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Error creating quiz. Please try again.');
+        })
+        .finally(() => {
+            btn.classList.remove('loading');
+        });
+    }
+    
+    // Add Question form submission
+    document.getElementById('addQuestionForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const submitBtn = document.getElementById('submitQuestionBtn');
+        submitBtn.classList.add('loading');
+        
+        const formData = new FormData(this);
+        
+        fetch('{% url "admin_dashboard:add_question" %}', {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]')?.value || getCookie('csrftoken'),
+            },
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                // Close modal and reset form
+                bootstrap.Modal.getInstance(document.getElementById('addQuestionModal')).hide();
+                this.reset();
+                questionType.dispatchEvent(new Event('change')); // Reset form visibility
+                
+                // Show success message
+                showNotification('Question added successfully!', 'success');
+                
+                // Refresh page to show updated question count
+                setTimeout(() => {
+                    window.location.reload();
+                }, 1500);
+            } else {
+                alert('Error adding question: ' + (data.error || 'Unknown error'));
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Error adding question. Please try again.');
+        })
+        .finally(() => {
+            submitBtn.classList.remove('loading');
+        });
+    });
+    
+    // End quiz functionality
+    document.querySelectorAll('.end-quiz-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const quizId = this.dataset.quizId;
+            
+            if (confirm('Are you sure you want to end this quiz? This action cannot be undone.')) {
+                this.classList.add('loading');
+                
+                fetch('{% url "admin_dashboard:end_quiz" %}', {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRFToken': getCookie('csrftoken'),
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ quiz_id: quizId })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        showNotification('Quiz ended successfully!', 'success');
+                        setTimeout(() => {
+                            window.location.reload();
+                        }, 1500);
+                    } else {
+                        alert('Error ending quiz: ' + (data.error || 'Unknown error'));
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('Error ending quiz. Please try again.');
+                })
+                .finally(() => {
+                    this.classList.remove('loading');
+                });
+            }
+        });
+    });
+    
+    // Helper functions
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+    
+    function showNotification(message, type = 'info') {
+        // Create a simple notification - you can enhance this
+        const notification = document.createElement('div');
+        notification.className = `alert alert-${type} notification-toast`;
+        notification.textContent = message;
+        notification.style.cssText = `
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 9999;
+            min-width: 250px;
+            opacity: 0;
+            transform: translateX(100%);
+            transition: all 0.3s ease;
+        `;
+        
+        document.body.appendChild(notification);
+        
+        // Animate in
+        setTimeout(() => {
+            notification.style.opacity = '1';
+            notification.style.transform = 'translateX(0)';
+        }, 100);
+        
+        // Remove after 3 seconds
+        setTimeout(() => {
+            notification.style.opacity = '0';
+            notification.style.transform = 'translateX(100%)';
+            setTimeout(() => {
+                notification.remove();
+            }, 300);
+        }, 3000);
+    }
+});
+</script>
+{% endblock %}

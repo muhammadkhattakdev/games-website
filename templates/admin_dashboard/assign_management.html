@@ -1,0 +1,931 @@
+{% extends "admin_dashboard/base.html" %}
+
+{% block title %}Drag & Drop Quiz Management - QuizMaster Admin{% endblock %}
+
+{% block page_title %}Drag & Drop Quiz Management{% endblock %}
+{% block page_subtitle %}Create drag & drop quizzes, manage questions, and monitor live sessions{% endblock %}
+
+{% block content %}
+<div class="assign-management-content">
+    <!-- Action Cards -->
+    <div class="row g-4 mb-5">
+        <div class="col-lg-4">
+            <div class="action-card">
+                <div class="action-card-body">
+                    <div class="action-icon bg-secondary">
+                        <i data-lucide="plus-circle"></i>
+                    </div>
+                    <h3>Create a Quiz</h3>
+                    <p>Start a new live drag & drop quiz session that participants can join with a unique room code.</p>
+                    <button class="btn btn-secondary" id="createQuizBtn">
+                        <i data-lucide="move"></i>
+                        Create New Quiz
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="action-card">
+                <div class="action-card-body">
+                    <div class="action-icon bg-primary">
+                        <i data-lucide="move-3d"></i>
+                    </div>
+                    <h3>Add Question</h3>
+                    <p>Create new drag & drop questions. Build your question bank for future sessions.</p>
+                    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addQuestionModal">
+                        <i data-lucide="edit"></i>
+                        Add New Question
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="action-card">
+                <div class="action-card-body">
+                    <div class="action-icon bg-success">
+                        <i data-lucide="database"></i>
+                    </div>
+                    <h3>Question Bank</h3>
+                    <p>View and manage all available drag & drop questions. Currently {{ total_questions }} questions available.</p>
+                    <button class="btn btn-success" id="viewQuestionsBtn">
+                        <i data-lucide="list"></i>
+                        View Questions ({{ total_questions }})
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quiz Records Section -->
+    <div class="card">
+        <div class="card-header">
+            <h5 class="card-title mb-0">
+                <i data-lucide="history"></i>
+                Quiz Records
+            </h5>
+        </div>
+        <div class="card-body">
+            {% if quizzes %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Room Code</th>
+                                <th>Title</th>
+                                <th>Status</th>
+                                <th>Participants</th>
+                                <th>Created</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for quiz in quizzes %}
+                            <tr>
+                                <td>
+                                    <span class="room-code">{{ quiz.room_code }}</span>
+                                </td>
+                                <td>{{ quiz.title }}</td>
+                                <td>
+                                    <span class="badge badge-{{ quiz.status }}">
+                                        {{ quiz.get_status_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="participant-info">
+                                        <i data-lucide="users"></i>
+                                        {{ quiz.get_participant_count }}
+                                    </div>
+                                </td>
+                                <td>{{ quiz.created_at|date:"M d, Y H:i" }}</td>
+                                <td>
+                                    <div class="action-buttons">
+                                        {% if quiz.status == 'waiting' or quiz.status == 'active' %}
+                                            <a href="{% url 'admin_dashboard:assign_monitor' quiz.room_code %}" 
+                                               class="btn btn-sm btn-secondary">
+                                                <i data-lucide="monitor"></i>
+                                                Monitor
+                                            </a>
+                                        {% endif %}
+                                        {% if quiz.status == 'active' %}
+                                            <button class="btn btn-sm btn-warning end-quiz-btn" 
+                                                    data-quiz-id="{{ quiz.id }}">
+                                                <i data-lucide="square"></i>
+                                                End
+                                            </button>
+                                        {% endif %}
+                                        <button class="btn btn-sm btn-outline view-details-btn" 
+                                                data-quiz-id="{{ quiz.id }}">
+                                            <i data-lucide="eye"></i>
+                                            Details
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="empty-state">
+                    <i data-lucide="inbox"></i>
+                    <h4>No Quizzes Yet</h4>
+                    <p>Create your first drag & drop quiz to get started!</p>
+                    <button class="btn btn-secondary" id="createFirstQuizBtn">
+                        <i data-lucide="plus"></i>
+                        Create Your First Quiz
+                    </button>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Add Question Modal -->
+<div class="modal fade" id="addQuestionModal" tabindex="-1" aria-labelledby="addQuestionModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="addQuestionModalLabel">
+                    <i data-lucide="move-3d"></i>
+                    Add New Drag & Drop Question
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="addQuestionForm">
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-lg-6">
+                            <div class="form-section">
+                                <label for="questionText" class="form-label">Question Text *</label>
+                                <textarea class="form-control" id="questionText" name="question_text" rows="3" 
+                                          placeholder="e.g., Match countries with their capitals" required></textarea>
+                            </div>
+
+                            <div class="row">
+                                <div class="col-6">
+                                    <div class="form-section">
+                                        <label for="points" class="form-label">Points per Match</label>
+                                        <input type="number" class="form-control" id="points" name="points" 
+                                               value="10" min="1" max="100" required>
+                                    </div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="form-section">
+                                        <label for="timeLimit" class="form-label">Time (sec)</label>
+                                        <input type="number" class="form-control" id="timeLimit" name="time_limit" 
+                                               value="60" min="30" max="300" required>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-section">
+                                <label for="explanation" class="form-label">Explanation (Optional)</label>
+                                <textarea class="form-control" id="explanation" name="explanation" rows="3" 
+                                          placeholder="Optional explanation shown after answering"></textarea>
+                            </div>
+                        </div>
+
+                        <div class="col-lg-6">
+                            <div class="form-section">
+                                <label class="form-label">Drag & Drop Items</label>
+                                <div class="items-builder">
+                                    <div class="items-container">
+                                        <div class="items-column">
+                                            <h6>Left Items (to drag from)</h6>
+                                            <div class="items-list" id="leftItemsList">
+                                                <div class="item-input-group">
+                                                    <input type="text" class="form-control left-item" placeholder="Item 1">
+                                                    <button type="button" class="btn btn-outline btn-sm remove-item">
+                                                        <i data-lucide="x"></i>
+                                                    </button>
+                                                </div>
+                                                <div class="item-input-group">
+                                                    <input type="text" class="form-control left-item" placeholder="Item 2">
+                                                    <button type="button" class="btn btn-outline btn-sm remove-item">
+                                                        <i data-lucide="x"></i>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <button type="button" class="btn btn-outline btn-sm w-100" id="addLeftItem">
+                                                <i data-lucide="plus"></i>
+                                                Add Left Item
+                                            </button>
+                                        </div>
+
+                                        <div class="items-column">
+                                            <h6>Right Items (to drop to)</h6>
+                                            <div class="items-list" id="rightItemsList">
+                                                <div class="item-input-group">
+                                                    <input type="text" class="form-control right-item" placeholder="Match 1">
+                                                    <button type="button" class="btn btn-outline btn-sm remove-item">
+                                                        <i data-lucide="x"></i>
+                                                    </button>
+                                                </div>
+                                                <div class="item-input-group">
+                                                    <input type="text" class="form-control right-item" placeholder="Match 2">
+                                                    <button type="button" class="btn btn-outline btn-sm remove-item">
+                                                        <i data-lucide="x"></i>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <button type="button" class="btn btn-outline btn-sm w-100" id="addRightItem">
+                                                <i data-lucide="plus"></i>
+                                                Add Right Item
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="matches-setup">
+                                        <h6>Set Correct Matches</h6>
+                                        <div class="matches-list" id="matchesList">
+                                            <!-- Matches will be generated dynamically -->
+                                        </div>
+                                        <button type="button" class="btn btn-secondary btn-sm" id="generateMatches">
+                                            <i data-lucide="refresh-cw"></i>
+                                            Update Matches
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="submitQuestionBtn">
+                        <i data-lucide="plus"></i>
+                        Add Question
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<style>
+.assign-management-content {
+    max-width: 1400px;
+}
+
+/* Action Cards */
+.action-card {
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius-xl);
+    box-shadow: var(--shadow-sm);
+    transition: all var(--transition-fast);
+    height: 100%;
+}
+
+.action-card:hover {
+    box-shadow: var(--shadow-lg);
+    transform: translateY(-4px);
+}
+
+.action-card-body {
+    padding: 2rem;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.action-icon {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 1.5rem;
+    color: var(--text-white);
+}
+
+.action-icon.bg-primary {
+    background: linear-gradient(135deg, var(--primary-400) 0%, var(--primary-600) 100%);
+}
+
+.action-icon.bg-secondary {
+    background: linear-gradient(135deg, var(--secondary-400) 0%, var(--secondary-600) 100%);
+}
+
+.action-icon.bg-success {
+    background: linear-gradient(135deg, var(--success-400) 0%, var(--success-600) 100%);
+}
+
+.action-card h3 {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 1rem;
+}
+
+.action-card p {
+    color: var(--text-secondary);
+    margin-bottom: 1.5rem;
+    flex: 1;
+}
+
+/* Room Code */
+.room-code {
+    font-family: var(--font-family-mono);
+    background-color: var(--secondary-100);
+    color: var(--secondary-700);
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--border-radius-sm);
+    font-weight: 600;
+    font-size: 0.875rem;
+}
+
+/* Status Badges */
+.badge {
+    padding: 0.375rem 0.75rem;
+    border-radius: var(--border-radius);
+    font-weight: 500;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.badge-waiting {
+    background-color: var(--warning-100);
+    color: var(--warning-700);
+}
+
+.badge-active {
+    background-color: var(--success-100);
+    color: var(--success-700);
+}
+
+.badge-completed {
+    background-color: var(--primary-100);
+    color: var(--primary-700);
+}
+
+.badge-cancelled {
+    background-color: var(--error-100);
+    color: var(--error-700);
+}
+
+/* Participant Info */
+.participant-info {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--text-secondary);
+    font-weight: 500;
+}
+
+.participant-info i {
+    width: 16px;
+    height: 16px;
+}
+
+/* Action Buttons */
+.action-buttons {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.btn-sm {
+    padding: 0.375rem 0.75rem;
+    font-size: 0.8125rem;
+}
+
+/* Empty State */
+.empty-state {
+    text-align: center;
+    padding: 3rem 2rem;
+    color: var(--text-muted);
+}
+
+.empty-state i {
+    width: 64px;
+    height: 64px;
+    color: var(--text-muted);
+    margin-bottom: 1rem;
+}
+
+.empty-state h4 {
+    color: var(--text-primary);
+    margin-bottom: 0.5rem;
+}
+
+/* Items Builder */
+.items-builder {
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius);
+    padding: 1.5rem;
+    background: var(--bg-secondary);
+}
+
+.items-container {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem;
+    margin-bottom: 2rem;
+}
+
+.items-column h6 {
+    font-weight: 600;
+    margin-bottom: 1rem;
+    color: var(--text-primary);
+}
+
+.items-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.item-input-group {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.item-input-group .form-control {
+    flex: 1;
+}
+
+.remove-item {
+    padding: 0.375rem 0.5rem;
+    font-size: 0.875rem;
+    color: var(--color-error);
+    border-color: var(--error-200);
+}
+
+.remove-item:hover {
+    background: var(--error-50);
+    border-color: var(--color-error);
+    color: var(--color-error);
+}
+
+.matches-setup {
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--border-color);
+}
+
+.matches-setup h6 {
+    font-weight: 600;
+    margin-bottom: 1rem;
+    color: var(--text-primary);
+}
+
+.matches-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.match-item {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.75rem;
+    background: var(--bg-primary);
+    border-radius: var(--border-radius);
+    border: 1px solid var(--border-color);
+}
+
+.match-from, .match-to {
+    flex: 1;
+    font-weight: 500;
+}
+
+.match-arrow {
+    color: var(--text-muted);
+}
+
+.form-section {
+    margin-bottom: 1.5rem;
+}
+
+/* Modal Styles */
+.modal-content {
+    border: none;
+    box-shadow: var(--shadow-xl);
+    border-radius: var(--border-radius-lg);
+}
+
+.modal-header {
+    background-color: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-color);
+    border-radius: var(--border-radius-lg) var(--border-radius-lg) 0 0;
+}
+
+.modal-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 600;
+}
+
+.modal-title i {
+    width: 20px;
+    height: 20px;
+    color: var(--color-secondary);
+}
+
+.form-label {
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+/* Loading states */
+.btn.loading {
+    position: relative;
+    color: transparent !important;
+}
+
+.btn.loading::after {
+    content: '';
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    top: 50%;
+    left: 50%;
+    margin-left: -8px;
+    margin-top: -8px;
+    border: 2px solid transparent;
+    border-top-color: currentColor;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+    .action-card-body {
+        padding: 1.5rem;
+    }
+    
+    .action-icon {
+        width: 50px;
+        height: 50px;
+        margin-bottom: 1rem;
+    }
+    
+    .action-buttons {
+        justify-content: center;
+    }
+    
+    .table-responsive {
+        font-size: 0.875rem;
+    }
+    
+    .room-code {
+        font-size: 0.8125rem;
+    }
+
+    .items-container {
+        grid-template-columns: 1fr;
+        gap: 1.5rem;
+    }
+
+    .modal-dialog.modal-xl {
+        margin: 1rem;
+        max-width: calc(100% - 2rem);
+    }
+}
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Initialize Lucide icons
+    lucide.createIcons();
+    
+    // Items builder functionality
+    let itemCounter = 2;
+    
+    // Add left item
+    document.getElementById('addLeftItem').addEventListener('click', function() {
+        itemCounter++;
+        const leftItemsList = document.getElementById('leftItemsList');
+        const newItem = document.createElement('div');
+        newItem.className = 'item-input-group';
+        newItem.innerHTML = `
+            <input type="text" class="form-control left-item" placeholder="Item ${itemCounter}">
+            <button type="button" class="btn btn-outline btn-sm remove-item">
+                <i data-lucide="x"></i>
+            </button>
+        `;
+        leftItemsList.appendChild(newItem);
+        lucide.createIcons();
+        bindRemoveHandlers();
+    });
+    
+    // Add right item
+    document.getElementById('addRightItem').addEventListener('click', function() {
+        const rightItemsList = document.getElementById('rightItemsList');
+        const newItem = document.createElement('div');
+        newItem.className = 'item-input-group';
+        newItem.innerHTML = `
+            <input type="text" class="form-control right-item" placeholder="Match ${itemCounter}">
+            <button type="button" class="btn btn-outline btn-sm remove-item">
+                <i data-lucide="x"></i>
+            </button>
+        `;
+        rightItemsList.appendChild(newItem);
+        lucide.createIcons();
+        bindRemoveHandlers();
+    });
+    
+    // Generate matches
+    document.getElementById('generateMatches').addEventListener('click', generateMatches);
+    
+    function bindRemoveHandlers() {
+        document.querySelectorAll('.remove-item').forEach(btn => {
+            btn.addEventListener('click', function() {
+                const leftItems = document.querySelectorAll('.left-item').length;
+                const rightItems = document.querySelectorAll('.right-item').length;
+                
+                if (leftItems > 1 && rightItems > 1) {
+                    this.parentElement.remove();
+                    generateMatches();
+                } else {
+                    alert('You must have at least one item in each column.');
+                }
+            });
+        });
+    }
+    
+    function generateMatches() {
+        const leftItems = Array.from(document.querySelectorAll('.left-item')).map(input => input.value.trim()).filter(v => v);
+        const rightItems = Array.from(document.querySelectorAll('.right-item')).map(input => input.value.trim()).filter(v => v);
+        
+        const matchesList = document.getElementById('matchesList');
+        matchesList.innerHTML = '';
+        
+        leftItems.forEach((leftItem, leftIndex) => {
+            if (leftItem && rightItems[leftIndex]) {
+                const matchItem = document.createElement('div');
+                matchItem.className = 'match-item';
+                matchItem.innerHTML = `
+                    <div class="match-from">${leftItem}</div>
+                    <div class="match-arrow">
+                        <i data-lucide="arrow-right"></i>
+                    </div>
+                    <select class="form-control match-to" data-left-index="${leftIndex}">
+                        ${rightItems.map((rightItem, rightIndex) => 
+                            `<option value="${rightIndex}" ${rightIndex === leftIndex ? 'selected' : ''}>${rightItem}</option>`
+                        ).join('')}
+                    </select>
+                `;
+                matchesList.appendChild(matchItem);
+            }
+        });
+        
+        lucide.createIcons();
+    }
+    
+    // Initial matches generation
+    generateMatches();
+    bindRemoveHandlers();
+    
+    // Create Quiz button handlers
+    document.getElementById('createQuizBtn')?.addEventListener('click', createNewQuiz);
+    document.getElementById('createFirstQuizBtn')?.addEventListener('click', createNewQuiz);
+    
+    function createNewQuiz() {
+        const btn = event.target.closest('button');
+        btn.classList.add('loading');
+        
+        fetch('{% url "admin_dashboard:create_assign_quiz" %}', {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]')?.value || getCookie('csrftoken'),
+                'Content-Type': 'application/json',
+            },
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                // Redirect to quiz monitor page
+                window.location.href = `{% url 'admin_dashboard:assign_monitor' 'ROOM_CODE' %}`.replace('ROOM_CODE', data.room_code);
+            } else {
+                alert('Error creating quiz: ' + (data.error || 'Unknown error'));
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Error creating quiz. Please try again.');
+        })
+        .finally(() => {
+            btn.classList.remove('loading');
+        });
+    }
+    
+    // Add Question form submission
+    document.getElementById('addQuestionForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const submitBtn = document.getElementById('submitQuestionBtn');
+        submitBtn.classList.add('loading');
+        
+        // Collect form data
+        const questionText = document.getElementById('questionText').value.trim();
+        const points = parseInt(document.getElementById('points').value);
+        const timeLimit = parseInt(document.getElementById('timeLimit').value);
+        const explanation = document.getElementById('explanation').value.trim();
+        
+        // Collect items
+        const leftItems = Array.from(document.querySelectorAll('.left-item')).map(input => input.value.trim()).filter(v => v);
+        const rightItems = Array.from(document.querySelectorAll('.right-item')).map(input => input.value.trim()).filter(v => v);
+        
+        // Collect matches
+        const correctMatches = {};
+        document.querySelectorAll('.match-to').forEach(select => {
+            const leftIndex = select.dataset.leftIndex;
+            const rightIndex = select.value;
+            correctMatches[leftIndex] = parseInt(rightIndex);
+        });
+        
+        // Validation
+        if (!questionText || leftItems.length === 0 || rightItems.length === 0) {
+            alert('Please fill in the question text and add items to both columns.');
+            submitBtn.classList.remove('loading');
+            return;
+        }
+        
+        if (leftItems.length !== rightItems.length) {
+            alert('Left and right items must have the same number of items.');
+            submitBtn.classList.remove('loading');
+            return;
+        }
+        
+        const requestData = {
+            question_text: questionText,
+            points: points,
+            time_limit: timeLimit,
+            left_items: leftItems,
+            right_items: rightItems,
+            correct_matches: correctMatches,
+            explanation: explanation
+        };
+        
+        fetch('{% url "admin_dashboard:add_assign_question" %}', {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': getCookie('csrftoken'),
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(requestData)
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                // Close modal and reset form
+                bootstrap.Modal.getInstance(document.getElementById('addQuestionModal')).hide();
+                this.reset();
+                
+                // Reset items builder
+                document.getElementById('leftItemsList').innerHTML = `
+                    <div class="item-input-group">
+                        <input type="text" class="form-control left-item" placeholder="Item 1">
+                        <button type="button" class="btn btn-outline btn-sm remove-item">
+                            <i data-lucide="x"></i>
+                        </button>
+                    </div>
+                    <div class="item-input-group">
+                        <input type="text" class="form-control left-item" placeholder="Item 2">
+                        <button type="button" class="btn btn-outline btn-sm remove-item">
+                            <i data-lucide="x"></i>
+                        </button>
+                    </div>
+                `;
+                document.getElementById('rightItemsList').innerHTML = `
+                    <div class="item-input-group">
+                        <input type="text" class="form-control right-item" placeholder="Match 1">
+                        <button type="button" class="btn btn-outline btn-sm remove-item">
+                            <i data-lucide="x"></i>
+                        </button>
+                    </div>
+                    <div class="item-input-group">
+                        <input type="text" class="form-control right-item" placeholder="Match 2">
+                        <button type="button" class="btn btn-outline btn-sm remove-item">
+                            <i data-lucide="x"></i>
+                        </button>
+                    </div>
+                `;
+                itemCounter = 2;
+                bindRemoveHandlers();
+                generateMatches();
+                
+                // Show success message
+                showNotification('Question added successfully!', 'success');
+                
+                // Refresh page to show updated question count
+                setTimeout(() => {
+                    window.location.reload();
+                }, 1500);
+            } else {
+                alert('Error adding question: ' + (data.error || 'Unknown error'));
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Error adding question. Please try again.');
+        })
+        .finally(() => {
+            submitBtn.classList.remove('loading');
+        });
+    });
+    
+    // End quiz functionality
+    document.querySelectorAll('.end-quiz-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const quizId = this.dataset.quizId;
+            
+            if (confirm('Are you sure you want to end this quiz? This action cannot be undone.')) {
+                this.classList.add('loading');
+                
+                fetch('{% url "admin_dashboard:end_assign_quiz" %}', {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRFToken': getCookie('csrftoken'),
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ quiz_id: quizId })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        showNotification('Quiz ended successfully!', 'success');
+                        setTimeout(() => {
+                            window.location.reload();
+                        }, 1500);
+                    } else {
+                        alert('Error ending quiz: ' + (data.error || 'Unknown error'));
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('Error ending quiz. Please try again.');
+                })
+                .finally(() => {
+                    this.classList.remove('loading');
+                });
+            }
+        });
+    });
+    
+    // Helper functions
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+    
+    function showNotification(message, type = 'info') {
+        const notification = document.createElement('div');
+        notification.className = `alert alert-${type} notification-toast`;
+        notification.textContent = message;
+        notification.style.cssText = `
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 9999;
+            min-width: 250px;
+            opacity: 0;
+            transform: translateX(100%);
+            transition: all 0.3s ease;
+        `;
+        
+        document.body.appendChild(notification);
+        
+        // Animate in
+        setTimeout(() => {
+            notification.style.opacity = '1';
+            notification.style.transform = 'translateX(0)';
+        }, 100);
+        
+        // Remove after 3 seconds
+        setTimeout(() => {
+            notification.style.opacity = '0';
+            notification.style.transform = 'translateX(100%)';
+            setTimeout(() => {
+                notification.remove();
+            }, 300);
+        }, 3000);
+    }
+});
+</script>
+{% endblock %}
