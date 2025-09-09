@@ -59,26 +59,37 @@
                         <ul class="nav-section-content">
                             <li class="nav-item">
                                 <a href="{% url 'admin_dashboard:quiz_game' %}" class="nav-link {% if request.resolver_match.url_name == 'quiz_game' or request.resolver_match.url_name == 'quiz_monitor' %}active{% endif %}">
-                                    <i data-lucide="zap"></i>
                                     <span>Quick Quiz</span>
                                 </a>
                             </li>
                             <li class="nav-item">
                                 <a href="{% url 'admin_dashboard:where_management' %}" class="nav-link {% if request.resolver_match.url_name == 'where_management' or request.resolver_match.url_name == 'where_game_details' %}active{% endif %}">
-                                    <i data-lucide="map-pin"></i>
                                     <span>Where is this?</span>
                                 </a>
                             </li>
                             <li class="nav-item">
                                 <a href="{% url 'admin_dashboard:assign_management' %}" class="nav-link {% if request.resolver_match.url_name == 'assign_management' or request.resolver_match.url_name == 'assign_management' %}active{% endif %}">
-                                    <i data-lucide="cursor-pointer"></i>
                                     <span>Assign</span>
                                 </a>
                             </li>
                             <li class="nav-item">
                                 <a href="{% url 'admin_dashboard:estimation_management' %}" class="nav-link {% if request.resolver_match.url_name == 'estimation_management' or request.resolver_match.url_name == 'estimation_management' %}active{% endif %}">
-                                    <i data-lucide="cursor-pointer"></i>
                                     <span>Estimation</span>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="{% url 'admin_dashboard:who_management' %}" class="nav-link {% if request.resolver_match.url_name == 'who_management' or request.resolver_match.url_name == 'who_management' %}active{% endif %}">
+                                    <span>Who is Lying</span>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="{% url 'admin_dashboard:who_that_management' %}" class="nav-link {% if request.resolver_match.url_name == 'who_that_management' or request.resolver_match.url_name == 'who_that_management' %}active{% endif %}">
+                                    <span>Who is That</span>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="{% url 'admin_dashboard:blackjack_management' %}" class="nav-link {% if request.resolver_match.url_name == 'blackjack_management' or request.resolver_match.url_name == 'blackjack_management' %}active{% endif %}">
+                                    <span>Black Jack Quiz</span>
                                 </a>
                             </li>
                         </ul>
